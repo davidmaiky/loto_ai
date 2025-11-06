@@ -1,0 +1,173 @@
+"""
+Módulo de importação e processamento de dados da Lotofácil
+"""
+import pandas as pd
+import numpy as np
+from typing import Optional, Tuple
+import os
+
+
+class DataLoader:
+    """Carrega e processa dados de resultados da Lotofácil"""
+    
+    def __init__(self):
+        self.df = None
+        self.valid_numbers = set(range(1, 26))  # Lotofácil: 1 a 25
+        self.numbers_per_game = 15
+        
+    def load_file(self, file_path: str) -> Tuple[bool, str]:
+        """
+        Carrega arquivo com resultados
+        
+        Args:
+            file_path: Caminho do arquivo (xlsx, csv ou txt)
+            
+        Returns:
+            Tuple com (sucesso, mensagem)
+        """
+        try:
+            extension = os.path.splitext(file_path)[1].lower()
+            
+            if extension == '.xlsx':
+                self.df = pd.read_excel(file_path)
+            elif extension == '.csv':
+                self.df = pd.read_csv(file_path)
+            elif extension == '.txt':
+                # Tenta diferentes separadores
+                try:
+                    self.df = pd.read_csv(file_path, sep=',')
+                except:
+                    try:
+                        self.df = pd.read_csv(file_path, sep=';')
+                    except:
+                        self.df = pd.read_csv(file_path, sep='\t')
+            else:
+                return False, f"Formato não suportado: {extension}"
+            
+            # Validar estrutura
+            success, msg = self._validate_data()
+            if not success:
+                return False, msg
+                
+            # Processar dados
+            self._process_data()
+            
+            return True, f"Arquivo carregado com sucesso! {len(self.df)} concursos encontrados."
+            
+        except Exception as e:
+            return False, f"Erro ao carregar arquivo: {str(e)}"
+    
+    def load_from_dataframe(self, df: pd.DataFrame) -> Tuple[bool, str]:
+        """
+        Carrega dados de um DataFrame
+        
+        Args:
+            df: DataFrame com os resultados
+            
+        Returns:
+            Tuple com (sucesso, mensagem)
+        """
+        self.df = df.copy()
+        success, msg = self._validate_data()
+        if not success:
+            return False, msg
+        
+        self._process_data()
+        return True, "Dados carregados com sucesso!"
+    
+    def _validate_data(self) -> Tuple[bool, str]:
+        """Valida a estrutura dos dados"""
+        if self.df is None or self.df.empty:
+            return False, "Arquivo vazio ou não carregado"
+        
+        # Identificar colunas de números
+        number_cols = [col for col in self.df.columns 
+                      if 'num' in str(col).lower() or 
+                      (isinstance(col, int) and 1 <= col <= 25)]
+        
+        if len(number_cols) < self.numbers_per_game:
+            return False, f"Formato inválido. Esperado {self.numbers_per_game} colunas de números, encontrado {len(number_cols)}"
+        
+        # Validar valores
+        for col in number_cols[:self.numbers_per_game]:
+            values = pd.to_numeric(self.df[col], errors='coerce')
+            if values.isnull().any():
+                return False, f"Valores inválidos encontrados na coluna {col}"
+            
+            if not all(v in self.valid_numbers for v in values if not pd.isna(v)):
+                return False, f"Números fora do intervalo válido (1-25) na coluna {col}"
+        
+        return True, "Dados válidos"
+    
+    def _process_data(self):
+        """Processa e normaliza os dados"""
+        # Identificar colunas de números
+        number_cols = []
+        for col in self.df.columns:
+            col_str = str(col).lower()
+            if 'num' in col_str or (isinstance(col, int) and 1 <= col <= 25):
+                number_cols.append(col)
+        
+        # Pegar apenas as primeiras 15 colunas de números
+        number_cols = number_cols[:self.numbers_per_game]
+        
+        # Criar DataFrame normalizado
+        self.df['numbers'] = self.df[number_cols].values.tolist()
+        
+        # Converter para int e ordenar
+        self.df['numbers'] = self.df['numbers'].apply(
+            lambda x: sorted([int(n) for n in x])
+        )
+        
+        # Adicionar coluna de concurso se não existir
+        if 'concurso' not in self.df.columns:
+            self.df['concurso'] = range(1, len(self.df) + 1)
+        
+        # Converter data se existir
+        if 'data' in self.df.columns:
+            try:
+                self.df['data'] = pd.to_datetime(self.df['data'], errors='coerce')
+            except:
+                pass
+    
+    def get_all_numbers(self) -> np.ndarray:
+        """Retorna todos os números sorteados (flat array)"""
+        if self.df is None:
+            return np.array([])
+        
+        all_nums = []
+        for numbers in self.df['numbers']:
+            all_nums.extend(numbers)
+        
+        return np.array(all_nums)
+    
+    def get_draws(self) -> list:
+        """Retorna lista de todos os sorteios"""
+        if self.df is None:
+            return []
+        
+        return self.df['numbers'].tolist()
+    
+    def get_last_n_draws(self, n: int) -> list:
+        """Retorna os últimos N sorteios"""
+        if self.df is None:
+            return []
+        
+        return self.df['numbers'].tail(n).tolist()
+    
+    def get_dataframe(self) -> Optional[pd.DataFrame]:
+        """Retorna o DataFrame processado"""
+        return self.df
+    
+    def get_stats(self) -> dict:
+        """Retorna estatísticas básicas dos dados"""
+        if self.df is None:
+            return {}
+        
+        return {
+            'total_concursos': len(self.df),
+            'primeiro_concurso': self.df['concurso'].min() if 'concurso' in self.df.columns else None,
+            'ultimo_concurso': self.df['concurso'].max() if 'concurso' in self.df.columns else None,
+            'data_inicio': self.df['data'].min() if 'data' in self.df.columns else None,
+            'data_fim': self.df['data'].max() if 'data' in self.df.columns else None,
+        }
