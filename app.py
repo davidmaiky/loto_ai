@@ -244,10 +244,10 @@ def analysis_section():
                 color='frequencia',
                 color_continuous_scale='Viridis'
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
             
             # Tabela
-            st.dataframe(freq_df, use_container_width=True)
+            st.dataframe(freq_df, width='stretch')
     
     with tab2:
         st.subheader("Números Quentes e Frios")
@@ -278,10 +278,10 @@ def analysis_section():
                 color='atraso_atual',
                 color_continuous_scale='Reds'
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
             
             # Tabela
-            st.dataframe(delay_df, use_container_width=True)
+            st.dataframe(delay_df, width='stretch')
     
     with tab4:
         st.subheader("Pares Mais Frequentes")
@@ -298,11 +298,11 @@ def analysis_section():
                 color='frequencia',
                 color_continuous_scale='Blues'
             )
-            fig.update_xaxis(tickangle=45)
-            st.plotly_chart(fig, use_container_width=True)
+            fig.update_xaxes(tickangle=45)
+            st.plotly_chart(fig, width='stretch')
             
             # Tabela
-            st.dataframe(pairs_df, use_container_width=True)
+            st.dataframe(pairs_df, width='stretch')
     
     with tab5:
         st.subheader("Distribuições")
@@ -321,14 +321,14 @@ def analysis_section():
                 color='frequencia',
                 color_continuous_scale='Greens'
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         
         # Por Colunas
         st.markdown("### Distribuição por Colunas (1-5, 6-10, 11-15, 16-20, 21-25)")
         col_df = st.session_state.analyzer.get_column_analysis()
         
         if not col_df.empty:
-            st.dataframe(col_df, use_container_width=True)
+            st.dataframe(col_df, width='stretch')
 
 
 def generation_section():
@@ -358,7 +358,7 @@ def generation_section():
     
     with col3:
         st.markdown("<br>", unsafe_allow_html=True)
-        generate_button = st.button("🚀 Gerar Números", type="primary", use_container_width=True)
+        generate_button = st.button("🚀 Gerar Números", type="primary")
     
     # Configurações específicas por método
     if "Inteligência Artificial" in generation_method:
