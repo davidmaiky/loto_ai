@@ -29,7 +29,16 @@ class DataLoader:
             extension = os.path.splitext(file_path)[1].lower()
             
             if extension == '.xlsx':
-                self.df = pd.read_excel(file_path)
+                # Ler primeiro para detectar formato
+                df_test = pd.read_excel(file_path, nrows=1)
+                
+                # Se a primeira coluna é um número (não é header), ler sem header
+                if len(df_test.columns) >= 17 and isinstance(df_test.columns[0], int):
+                    # Ler sem header para não perder a primeira linha
+                    self.df = pd.read_excel(file_path, header=None)
+                    self.df.columns = ['concurso', 'data'] + [f'num{i}' for i in range(1, 16)]
+                else:
+                    self.df = pd.read_excel(file_path)
             elif extension == '.csv':
                 self.df = pd.read_csv(file_path)
             elif extension == '.txt':
@@ -126,7 +135,17 @@ class DataLoader:
         # Converter data se existir
         if 'data' in self.df.columns:
             try:
-                self.df['data'] = pd.to_datetime(self.df['data'], errors='coerce')
+                # Tentar formato brasileiro primeiro (dd/mm/yyyy)
+                self.df['data'] = pd.to_datetime(self.df['data'], format='%d/%m/%Y', errors='coerce')
+                
+                # Se ainda tiver NaT, tentar outros formatos
+                if self.df['data'].isna().any():
+                    mask = self.df['data'].isna()
+                    self.df.loc[mask, 'data'] = pd.to_datetime(
+                        self.df.loc[mask, 'data'], 
+                        errors='coerce',
+                        dayfirst=True  # Prioriza dia antes do mês
+                    )
             except:
                 pass
     

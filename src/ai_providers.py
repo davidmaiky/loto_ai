@@ -144,7 +144,8 @@ class GeminiProvider(AIProvider):
             try:
                 import google.generativeai as genai
                 genai.configure(api_key=self.api_key)
-                self.model = genai.GenerativeModel('gemini-pro')
+                # Usando gemini-2.5-flash que é gratuito e disponível
+                self.model = genai.GenerativeModel('gemini-2.5-flash')
             except ImportError:
                 print("⚠️ Biblioteca Google Generative AI não instalada. Execute: pip install google-generativeai")
             except Exception as e:
