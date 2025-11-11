@@ -68,6 +68,17 @@ if 'generator' not in st.session_state:
     st.session_state.generator = None
 if 'generated_games' not in st.session_state:
     st.session_state.generated_games = []
+if 'num_numbers' not in st.session_state:
+    st.session_state.num_numbers = 15
+if 'bet_cost' not in st.session_state:
+    st.session_state.bet_cost = 0.0
+
+
+def _calculate_combinations(n: int) -> str:
+    """Calcula quantas combinações de 15 números são possíveis com n números"""
+    from math import comb
+    combinations = comb(n, 15)
+    return f"{combinations:,}"
 
 
 def display_header():
@@ -339,7 +350,8 @@ def generation_section():
     
     st.header("🎯 Geração de Números")
     
-    col1, col2, col3 = st.columns([2, 1, 1])
+    # Linha 1: Método e Quantidade de jogos
+    col1, col2 = st.columns([2, 1])
     
     with col1:
         generation_method = st.selectbox(
@@ -356,9 +368,41 @@ def generation_section():
     with col2:
         num_games = st.number_input("Quantidade de Jogos", min_value=1, max_value=10, value=1)
     
+    # Linha 2: Quantidade de números e valor da aposta
+    st.markdown("### 💰 Configuração da Aposta")
+    
+    col1, col2, col3 = st.columns([2, 1, 1])
+    
+    with col1:
+        num_numbers = st.selectbox(
+            "Quantidade de Números por Jogo",
+            options=[15, 16, 17, 18, 19, 20],
+            index=0,
+            help="Selecione quantos números deseja marcar em cada jogo"
+        )
+    
+    with col2:
+        bet_price = st.session_state.generator.BET_PRICES[num_numbers]
+        st.metric("Valor por Jogo", f"R$ {bet_price:,.2f}")
+    
     with col3:
-        st.markdown("<br>", unsafe_allow_html=True)
-        generate_button = st.button("🚀 Gerar Números", type="primary")
+        total_cost = st.session_state.generator.calculate_bet_cost(num_numbers, num_games)
+        st.metric("Valor Total", f"R$ {total_cost:,.2f}")
+    
+    # Tabela de preços
+    with st.expander("📋 Ver Tabela de Preços"):
+        price_data = []
+        for nums, price in st.session_state.generator.BET_PRICES.items():
+            price_data.append({
+                "Números": nums,
+                "Valor": f"R$ {price:,.2f}",
+                "Combinações": _calculate_combinations(nums)
+            })
+        st.table(pd.DataFrame(price_data))
+    
+    # Botão de gerar
+    st.markdown("<br>", unsafe_allow_html=True)
+    generate_button = st.button("🚀 Gerar Números", type="primary", use_container_width=True)
     
     # Configurações específicas por método
     if "Inteligência Artificial" in generation_method:
@@ -392,68 +436,117 @@ def generation_section():
     
     elif "Por Colunas" in generation_method:
         st.markdown("### Distribuição por Colunas")
+        st.info(f"📊 Total de números a distribuir: **{num_numbers}**")
         
         col1, col2, col3, col4, col5 = st.columns(5)
         
+        # Distribuição padrão baseada no número de números
+        default_per_col = num_numbers // 5
+        remainder = num_numbers % 5
+        
         with col1:
-            c1 = st.number_input("1-5", min_value=0, max_value=5, value=3)
+            c1 = st.number_input("1-5", min_value=0, max_value=5, value=min(default_per_col + (1 if remainder > 0 else 0), 5))
         with col2:
-            c2 = st.number_input("6-10", min_value=0, max_value=5, value=3)
+            c2 = st.number_input("6-10", min_value=0, max_value=5, value=min(default_per_col + (1 if remainder > 1 else 0), 5))
         with col3:
-            c3 = st.number_input("11-15", min_value=0, max_value=5, value=3)
+            c3 = st.number_input("11-15", min_value=0, max_value=5, value=min(default_per_col + (1 if remainder > 2 else 0), 5))
         with col4:
-            c4 = st.number_input("16-20", min_value=0, max_value=5, value=3)
+            c4 = st.number_input("16-20", min_value=0, max_value=5, value=min(default_per_col + (1 if remainder > 3 else 0), 5))
         with col5:
-            c5 = st.number_input("21-25", min_value=0, max_value=5, value=3)
+            c5 = st.number_input("21-25", min_value=0, max_value=5, value=min(default_per_col + (1 if remainder > 4 else 0), 5))
         
         distribution = [c1, c2, c3, c4, c5]
         
-        if sum(distribution) != 15:
-            st.error(f"❌ A soma deve ser 15! Atual: {sum(distribution)}")
+        if sum(distribution) != num_numbers:
+            st.error(f"❌ A soma deve ser {num_numbers}! Atual: {sum(distribution)}")
     
     # Gerar números
     if generate_button:
         with st.spinner("🔮 Gerando números..."):
             try:
+                # Determinar método base
                 if "Inteligência Artificial" in generation_method:
-                    games = st.session_state.generator.generate_with_ai(
-                        ai_provider,
-                        num_games
-                    )
-                
+                    method = 'ai'
+                    kwargs = {
+                        'provider_name': ai_provider,
+                        'api_key': None
+                    }
                 elif "Aleatório" in generation_method:
-                    games = st.session_state.generator.generate_random(num_games)
-                
+                    method = 'random'
+                    kwargs = {}
                 elif "Probabilidade Ponderada" in generation_method:
-                    games = st.session_state.generator.generate_weighted(num_games)
-                
+                    method = 'weighted'
+                    kwargs = {}
                 elif "Estratégia Inteligente" in generation_method:
-                    games = st.session_state.generator.generate_smart(num_games, strategy)
-                
+                    method = 'smart'
+                    kwargs = {'strategy': strategy}
                 elif "Por Colunas" in generation_method:
-                    if sum(distribution) == 15:
+                    method = 'by_columns'
+                    if sum(distribution) == num_numbers:
+                        kwargs = {'distribution': distribution}
+                    else:
+                        st.error(f"❌ A soma da distribuição deve ser {num_numbers}! Atual: {sum(distribution)}")
+                        return
+                else:
+                    method = 'random'
+                    kwargs = {}
+                
+                # Gerar jogos com a quantidade de números especificada
+                if num_numbers == 15:
+                    # Usar métodos originais para 15 números
+                    if "Inteligência Artificial" in generation_method:
+                        games = st.session_state.generator.generate_with_ai(ai_provider, num_games)
+                    elif "Aleatório" in generation_method:
+                        games = st.session_state.generator.generate_random(num_games)
+                    elif "Probabilidade Ponderada" in generation_method:
+                        games = st.session_state.generator.generate_weighted(num_games)
+                    elif "Estratégia Inteligente" in generation_method:
+                        games = st.session_state.generator.generate_smart(num_games, strategy)
+                    elif "Por Colunas" in generation_method:
                         games = st.session_state.generator.generate_by_columns(num_games, distribution)
                     else:
-                        st.error("❌ A soma da distribuição deve ser 15!")
-                        return
-                
+                        games = st.session_state.generator.generate_random(num_games)
                 else:
-                    games = st.session_state.generator.generate_random(num_games)
+                    # Usar novo método para mais de 15 números
+                    games = st.session_state.generator.generate_multiple_numbers(
+                        num_numbers=num_numbers,
+                        num_games=num_games,
+                        method=method,
+                        **kwargs
+                    )
                 
                 st.session_state.generated_games = games
+                st.session_state.num_numbers = num_numbers
+                st.session_state.bet_cost = total_cost
+                
                 st.success(f"✅ {len(games)} jogo(s) gerado(s) com sucesso!")
+                st.info(f"💰 Custo total: R$ {total_cost:,.2f}")
                 
             except Exception as e:
                 st.error(f"❌ Erro ao gerar números: {str(e)}")
+                import traceback
+                st.error(traceback.format_exc())
     
     # Exibir jogos gerados
     if st.session_state.generated_games:
         st.markdown("---")
         st.markdown("## 🎲 Jogos Gerados")
         
+        # Mostrar informações do custo
+        if 'bet_cost' in st.session_state and 'num_numbers' in st.session_state:
+            col1, col2, col3 = st.columns(3)
+            with col1:
+                st.metric("Jogos Gerados", len(st.session_state.generated_games))
+            with col2:
+                st.metric("Números por Jogo", st.session_state.num_numbers)
+            with col3:
+                st.metric("💰 Investimento Total", f"R$ {st.session_state.bet_cost:,.2f}")
+        
+        st.markdown("<br>", unsafe_allow_html=True)
+        
         for idx, game in enumerate(st.session_state.generated_games, 1):
             with st.container():
-                display_numbers(game, f"Jogo {idx}")
+                display_numbers(game, f"Jogo {idx} ({len(game)} números)")
                 st.markdown("<br>", unsafe_allow_html=True)
         
         # Botão de exportação
@@ -462,7 +555,8 @@ def generation_section():
         with col1:
             # Exportar como CSV
             df_export = pd.DataFrame(st.session_state.generated_games)
-            df_export.columns = [f'num{i+1}' for i in range(15)]
+            max_nums = max(len(game) for game in st.session_state.generated_games)
+            df_export.columns = [f'num{i+1}' for i in range(max_nums)]
             df_export.insert(0, 'jogo', range(1, len(df_export) + 1))
             
             csv = df_export.to_csv(index=False)

@@ -11,6 +11,16 @@ from src.ai_providers import AIProviderFactory
 class LotofacilGenerator:
     """Gera números da Lotofácil usando diferentes estratégias"""
     
+    # Tabela de preços para apostas com mais números
+    BET_PRICES = {
+        15: 3.50,
+        16: 56.00,
+        17: 476.00,
+        18: 2856.00,
+        19: 13566.00,
+        20: 54264.00
+    }
+    
     def __init__(self, analyzer: LotofacilAnalyzer):
         self.analyzer = analyzer
         self.valid_numbers = list(range(1, 26))
@@ -51,6 +61,161 @@ class LotofacilGenerator:
             numbers = random.sample(self.valid_numbers, 15)
             games.append(sorted(numbers))
         return games
+    
+    def generate_multiple_numbers(self, num_numbers: int, num_games: int = 1, method: str = 'random', **kwargs) -> List[List[int]]:
+        """
+        Gera apostas com mais de 15 números (15 a 20)
+        
+        Args:
+            num_numbers: Quantidade de números a gerar (15 a 20)
+            num_games: Quantidade de jogos
+            method: Método de geração ('random', 'weighted', 'smart', 'ai', 'by_columns')
+            **kwargs: Parâmetros adicionais para cada método
+        
+        Returns:
+            Lista de jogos com a quantidade especificada de números
+        """
+        if num_numbers < 15 or num_numbers > 20:
+            raise ValueError("Quantidade de números deve estar entre 15 e 20")
+        
+        games = []
+        
+        for _ in range(num_games):
+            if method == 'random':
+                numbers = random.sample(self.valid_numbers, num_numbers)
+            
+            elif method == 'weighted':
+                weights = self.analyzer.get_probability_weights()
+                numbers_list = list(weights.keys())
+                probs = list(weights.values())
+                total = sum(probs)
+                probs = [p / total for p in probs]
+                selected = np.random.choice(numbers_list, size=num_numbers, replace=False, p=probs)
+                numbers = selected.tolist()
+            
+            elif method == 'smart':
+                strategy = kwargs.get('strategy', 'balanced')
+                hot_cold = self.analyzer.get_hot_cold_numbers()
+                numbers = self._pick_smart_multiple(hot_cold, num_numbers, strategy)
+            
+            elif method == 'ai':
+                # Para AI, gerar um jogo base e depois expandir
+                provider_name = kwargs.get('provider_name', 'openai')
+                api_key = kwargs.get('api_key')
+                base_game = self.generate_with_ai(provider_name, 1, api_key)[0]
+                numbers = self._expand_game(base_game, num_numbers)
+            
+            elif method == 'by_columns':
+                distribution = kwargs.get('distribution')
+                if distribution and sum(distribution) == num_numbers:
+                    numbers = self._generate_by_columns_multiple(distribution)
+                else:
+                    # Distribuição automática
+                    numbers = self._generate_balanced_columns(num_numbers)
+            
+            else:
+                numbers = random.sample(self.valid_numbers, num_numbers)
+            
+            games.append(sorted(numbers))
+        
+        return games
+    
+    def calculate_bet_cost(self, num_numbers: int, num_games: int = 1) -> float:
+        """
+        Calcula o custo total das apostas
+        
+        Args:
+            num_numbers: Quantidade de números por jogo (15 a 20)
+            num_games: Quantidade de jogos
+        
+        Returns:
+            Custo total em reais
+        """
+        if num_numbers not in self.BET_PRICES:
+            raise ValueError(f"Número de apostas inválido. Valores aceitos: {list(self.BET_PRICES.keys())}")
+        
+        return self.BET_PRICES[num_numbers] * num_games
+    
+    def _pick_smart_multiple(self, hot_cold: Dict, num_numbers: int, strategy: str) -> List[int]:
+        """Escolhe números usando estratégia inteligente para apostas com mais números"""
+        if strategy == 'balanced':
+            # Proporção balanceada
+            hot_count = int(num_numbers * 0.45)
+            neutral_count = int(num_numbers * 0.35)
+            cold_count = num_numbers - hot_count - neutral_count
+        elif strategy == 'hot':
+            hot_count = int(num_numbers * 0.65)
+            neutral_count = int(num_numbers * 0.25)
+            cold_count = num_numbers - hot_count - neutral_count
+        elif strategy == 'cold':
+            hot_count = int(num_numbers * 0.15)
+            neutral_count = int(num_numbers * 0.30)
+            cold_count = num_numbers - hot_count - neutral_count
+        else:  # mixed
+            hot_count = neutral_count = cold_count = num_numbers // 3
+            remaining = num_numbers - (hot_count + neutral_count + cold_count)
+            hot_count += remaining
+        
+        hot = random.sample(hot_cold['hot'], min(hot_count, len(hot_cold['hot'])))
+        neutral = random.sample(hot_cold['neutral'], min(neutral_count, len(hot_cold['neutral'])))
+        cold = random.sample(hot_cold['cold'], min(cold_count, len(hot_cold['cold'])))
+        
+        game = hot + neutral + cold
+        
+        # Completar se necessário
+        while len(game) < num_numbers:
+            num = random.choice(self.valid_numbers)
+            if num not in game:
+                game.append(num)
+        
+        return game[:num_numbers]
+    
+    def _expand_game(self, base_game: List[int], target_size: int) -> List[int]:
+        """Expande um jogo de 15 números para o tamanho desejado"""
+        game = base_game.copy()
+        available = [n for n in self.valid_numbers if n not in game]
+        
+        # Adicionar números adicionais usando pesos
+        weights = self.analyzer.get_probability_weights()
+        additional_needed = target_size - len(game)
+        
+        available_weights = [weights.get(n, 1) for n in available]
+        total = sum(available_weights)
+        probs = [w / total for w in available_weights]
+        
+        if additional_needed > 0 and len(available) > 0:
+            selected = np.random.choice(available, size=min(additional_needed, len(available)), replace=False, p=probs)
+            game.extend(selected.tolist())
+        
+        return game[:target_size]
+    
+    def _generate_by_columns_multiple(self, distribution: List[int]) -> List[int]:
+        """Gera números por colunas para apostas com mais números"""
+        columns = [
+            list(range(1, 6)),    # 1-5
+            list(range(6, 11)),   # 6-10
+            list(range(11, 16)),  # 11-15
+            list(range(16, 21)),  # 16-20
+            list(range(21, 26))   # 21-25
+        ]
+        
+        game = []
+        for col_idx, count in enumerate(distribution):
+            selected = random.sample(columns[col_idx], min(count, len(columns[col_idx])))
+            game.extend(selected)
+        
+        return game
+    
+    def _generate_balanced_columns(self, num_numbers: int) -> List[int]:
+        """Gera distribuição balanceada por colunas"""
+        base = num_numbers // 5
+        remainder = num_numbers % 5
+        
+        distribution = [base] * 5
+        for i in range(remainder):
+            distribution[i] += 1
+        
+        return self._generate_by_columns_multiple(distribution)
     
     def generate_weighted(self, num_games: int = 1) -> List[List[int]]:
         """

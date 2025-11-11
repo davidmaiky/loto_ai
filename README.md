@@ -15,8 +15,25 @@ Sistema avançado de geração de números da Lotofácil utilizando Inteligênci
   - Números quentes e frios
   - Análise de pares e trios frequentes
 - 🎯 Geração inteligente de jogos
-- 📈 Visualizações gráficas interativas
+- � **NOVO!** Apostas com múltiplos números (15 a 20 números)
+- 💵 **NOVO!** Cálculo automático do valor das apostas
+- �📈 Visualizações gráficas interativas
 - 💾 Exportação de resultados
+
+## 💰 Apostas com Múltiplos Números
+
+O sistema agora suporta apostas com mais de 15 números, permitindo aumentar suas chances de acerto:
+
+| Números | Valor      | Combinações |
+|---------|-----------|-------------|
+| 15      | R$ 3,50    | 1           |
+| 16      | R$ 56,00   | 16          |
+| 17      | R$ 476,00  | 136         |
+| 18      | R$ 2.856,00 | 816         |
+| 19      | R$ 13.566,00 | 3.876       |
+| 20      | R$ 54.264,00 | 15.504      |
+
+📖 Veja [APOSTAS_MULTIPLAS.md](APOSTAS_MULTIPLAS.md) para mais detalhes e exemplos.
 
 ## 🚀 Como Usar
 
