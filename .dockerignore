@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.so
+.Python
+venv/
+venv_mac/
+.loto/
+.env
+*.log
+data/*.xlsx
+data/*.csv
+data/*.txt

@@ -1,0 +1,17 @@
+name: Lotofacil AI
+repository: .
+platform: python
+version: 1.0.0
+entrypoint: streamlit run app.py --server.port=8501 --server.address=0.0.0.0 --server.headless=true
+ports:
+  - 8501:8501
+build:
+  dockerfile: Dockerfile
+env:
+  OPENAI_API_KEY: ""
+  GEMINI_API_KEY: ""
+  GROQ_API_KEY: ""
+  ANTHROPIC_API_KEY: ""
+  DEFAULT_AI_PROVIDER: "gemini"
+volumes:
+  - ./data:/app/data
