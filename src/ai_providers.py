@@ -12,7 +12,7 @@ class AIProvider(ABC):
     """Classe base para provedores de IA"""
     
     @abstractmethod
-    def generate_numbers(self, context: Dict, num_games: int = 1) -> List[List[int]]:
+    def generate_numbers(self, context: Dict, num_games: int = 1, temperature: float = 0.8) -> List[List[int]]:
         """Gera números usando IA"""
         pass
     
@@ -41,7 +41,7 @@ class OpenAIProvider(AIProvider):
     def is_configured(self) -> bool:
         return self.client is not None
     
-    def generate_numbers(self, context: Dict, num_games: int = 1) -> List[List[int]]:
+    def generate_numbers(self, context: Dict, num_games: int = 1, temperature: float = 0.8) -> List[List[int]]:
         """Gera números usando GPT-4"""
         if not self.is_configured():
             raise ValueError("OpenAI não está configurado. Verifique sua API key.")
@@ -61,7 +61,7 @@ class OpenAIProvider(AIProvider):
                         "content": prompt
                     }
                 ],
-                temperature=0.8,
+                temperature=temperature,
                 max_tokens=1000
             )
             
@@ -144,8 +144,8 @@ class GeminiProvider(AIProvider):
             try:
                 import google.generativeai as genai
                 genai.configure(api_key=self.api_key)
-                # Usando gemini-2.5-flash que é gratuito e disponível
-                self.model = genai.GenerativeModel('gemini-2.5-flash')
+                # Usando gemini-2.5-pro que é mais avançado
+                self.model = genai.GenerativeModel('gemini-2.5-pro')
             except ImportError:
                 print("⚠️ Biblioteca Google Generative AI não instalada. Execute: pip install google-generativeai")
             except Exception as e:
@@ -154,7 +154,7 @@ class GeminiProvider(AIProvider):
     def is_configured(self) -> bool:
         return self.model is not None
     
-    def generate_numbers(self, context: Dict, num_games: int = 1) -> List[List[int]]:
+    def generate_numbers(self, context: Dict, num_games: int = 1, temperature: float = 0.8) -> List[List[int]]:
         """Gera números usando Gemini"""
         if not self.is_configured():
             raise ValueError("Gemini não está configurado. Verifique sua API key.")
@@ -162,7 +162,11 @@ class GeminiProvider(AIProvider):
         prompt = self._build_prompt(context, num_games)
         
         try:
-            response = self.model.generate_content(prompt)
+            import google.generativeai as genai
+            response = self.model.generate_content(
+                prompt,
+                generation_config=genai.types.GenerationConfig(temperature=temperature)
+            )
             games = self._parse_response(response.text, num_games)
             return games
             
@@ -245,7 +249,7 @@ class GroqProvider(AIProvider):
     def is_configured(self) -> bool:
         return self.client is not None
     
-    def generate_numbers(self, context: Dict, num_games: int = 1) -> List[List[int]]:
+    def generate_numbers(self, context: Dict, num_games: int = 1, temperature: float = 0.7) -> List[List[int]]:
         """Gera números usando Groq/Llama"""
         if not self.is_configured():
             raise ValueError("Groq não está configurado. Verifique sua API key.")
@@ -254,7 +258,7 @@ class GroqProvider(AIProvider):
         
         try:
             response = self.client.chat.completions.create(
-                model="llama-3.1-70b-versatile",
+                model="llama-3.3-70b-versatile",
                 messages=[
                     {
                         "role": "system",
@@ -265,7 +269,7 @@ class GroqProvider(AIProvider):
                         "content": prompt
                     }
                 ],
-                temperature=0.7,
+                temperature=temperature,
                 max_tokens=1000
             )
             
@@ -335,6 +339,110 @@ Retorne apenas arrays JSON, um por linha:
         return [self._generate_smart_random() for _ in range(num_games)]
 
 
+class AnthropicProvider(AIProvider):
+    """Provedor Anthropic (Claude)"""
+    
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key or os.getenv('ANTHROPIC_API_KEY')
+        self.client = None
+        
+        if self.api_key:
+            try:
+                from anthropic import Anthropic
+                self.client = Anthropic(api_key=self.api_key)
+            except ImportError:
+                print("⚠️ Biblioteca Anthropic não instalada. Execute: pip install anthropic")
+            except Exception as e:
+                print(f"⚠️ Erro ao inicializar Anthropic: {e}")
+    
+    def is_configured(self) -> bool:
+        return self.client is not None
+    
+    def generate_numbers(self, context: Dict, num_games: int = 1, temperature: float = 0.8) -> List[List[int]]:
+        """Gera números usando Claude"""
+        if not self.is_configured():
+            raise ValueError("Anthropic não está configurado. Verifique sua API key.")
+        
+        prompt = self._build_prompt(context, num_games)
+        
+        try:
+            response = self.client.messages.create(
+                model="claude-3-5-sonnet-20240620",
+                max_tokens=1000,
+                temperature=temperature,
+                system="Você é um especialista em probabilidade e estatística para loteria. Sua tarefa é gerar números para a Lotofácil baseado em padrões históricos.",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ]
+            )
+            
+            result_text = response.content[0].text
+            games = self._parse_response(result_text, num_games)
+            
+            return games
+            
+        except Exception as e:
+            print(f"Erro ao gerar números com Anthropic: {e}")
+            return self._generate_fallback(context, num_games)
+    
+    def _build_prompt(self, context: Dict, num_games: int) -> str:
+        """Constrói o prompt para a IA"""
+        prompt = f"""Gere {num_games} jogo(s) da Lotofácil (15 números de 1 a 25) baseado nestas análises:
+
+DADOS HISTÓRICOS:
+- Total de sorteios analisados: {context.get('total_sorteios', 0)}
+- Números mais frequentes: {context.get('numeros_quentes', [])}
+- Números menos frequentes: {context.get('numeros_frios', [])}
+- Distribuição comum par/ímpar: {context.get('distribuicao_par_impar', 'N/A')}
+
+PADRÕES IDENTIFICADOS:
+{json.dumps(context.get('padroes', {}), indent=2, ensure_ascii=False)}
+
+INSTRUÇÕES:
+1. Cada jogo deve ter EXATAMENTE 15 números únicos
+2. Números devem estar entre 1 e 25
+3. Balance números quentes, frios e neutros
+4. Considere a distribuição par/ímpar histórica
+
+FORMATO DE RESPOSTA OBRIGATÓRIO:
+Retorne APENAS os números em formato JSON, um jogo por linha, sem formatação markdown:
+[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+"""
+        return prompt
+    
+    def _parse_response(self, response_text: str, num_games: int) -> List[List[int]]:
+        """Extrai números da resposta da IA"""
+        games = []
+        lines = response_text.strip().split('\n')
+        
+        for line in lines:
+            line = line.strip()
+            if line.startswith('[') and line.endswith(']'):
+                try:
+                    numbers = json.loads(line)
+                    if len(numbers) == 15 and all(1 <= n <= 25 for n in numbers):
+                        games.append(sorted(list(set(numbers))))
+                except:
+                    continue
+        
+        while len(games) < num_games:
+            games.append(self._generate_smart_random())
+        
+        return games[:num_games]
+    
+    def _generate_smart_random(self) -> List[int]:
+        """Gera um jogo aleatório inteligente"""
+        numbers = random.sample(range(1, 26), 15)
+        return sorted(numbers)
+    
+    def _generate_fallback(self, context: Dict, num_games: int) -> List[List[int]]:
+        """Gera números de fallback"""
+        return [self._generate_smart_random() for _ in range(num_games)]
+
+
 class AIProviderFactory:
     """Factory para criar provedores de IA"""
     
@@ -344,7 +452,7 @@ class AIProviderFactory:
         Cria um provedor de IA
         
         Args:
-            provider_name: Nome do provedor ('openai', 'gemini', 'groq')
+            provider_name: Nome do provedor ('openai', 'gemini', 'groq', 'anthropic')
             api_key: API key (opcional, pode vir do .env)
         """
         provider_name = provider_name.lower()
@@ -355,8 +463,10 @@ class AIProviderFactory:
             return GeminiProvider(api_key)
         elif provider_name == 'groq':
             return GroqProvider(api_key)
+        elif provider_name == 'anthropic':
+            return AnthropicProvider(api_key)
         else:
-            raise ValueError(f"Provedor desconhecido: {provider_name}. Use 'openai', 'gemini' ou 'groq'.")
+            raise ValueError(f"Provedor desconhecido: {provider_name}. Use 'openai', 'gemini', 'groq' ou 'anthropic'.")
     
     @staticmethod
     def get_available_providers() -> List[str]:
@@ -369,5 +479,7 @@ class AIProviderFactory:
             providers.append('gemini')
         if os.getenv('GROQ_API_KEY'):
             providers.append('groq')
+        if os.getenv('ANTHROPIC_API_KEY'):
+            providers.append('anthropic')
         
         return providers

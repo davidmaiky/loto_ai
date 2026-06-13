@@ -222,6 +222,78 @@ class LotofacilAnalyzer:
         })
         
         return stats
+
+    def get_sum_analysis(self) -> Dict:
+        """Analisa a soma dos números sorteados"""
+        draws = self.data_loader.get_draws()
+        
+        if not draws:
+            return {}
+            
+        sums = [sum(draw) for draw in draws]
+        
+        return {
+            'min': min(sums),
+            'max': max(sums),
+            'media': np.mean(sums),
+            'mediana': np.median(sums),
+            'desvio_padrao': np.std(sums)
+        }
+    
+    def get_primes_analysis(self) -> pd.DataFrame:
+        """Analisa a quantidade de números primos por sorteio"""
+        draws = self.data_loader.get_draws()
+        
+        if not draws:
+            return pd.DataFrame()
+            
+        primes = {2, 3, 5, 7, 11, 13, 17, 19, 23}
+        
+        primes_count = []
+        for draw in draws:
+            count = sum(1 for n in draw if n in primes)
+            primes_count.append(count)
+            
+        counter = Counter(primes_count)
+        
+        df = pd.DataFrame([
+            {
+                'qtd_primos': qtd,
+                'frequencia': count,
+                'percentual': (count / len(draws)) * 100
+            }
+            for qtd, count in counter.most_common()
+        ])
+        
+        return df.sort_values('qtd_primos')
+    
+    def get_repeating_numbers_analysis(self) -> pd.DataFrame:
+        """Analisa números repetidos do sorteio anterior"""
+        draws = self.data_loader.get_draws()
+        
+        if len(draws) < 2:
+            return pd.DataFrame()
+            
+        repeats_count = []
+        
+        for i in range(1, len(draws)):
+            current = set(draws[i])
+            previous = set(draws[i-1])
+            repeats = len(current.intersection(previous))
+            repeats_count.append(repeats)
+            
+        counter = Counter(repeats_count)
+        
+        df = pd.DataFrame([
+            {
+                'qtd_repetidos': qtd,
+                'frequencia': count,
+                'percentual': (count / len(repeats_count)) * 100
+            }
+            for qtd, count in counter.most_common()
+        ])
+        
+        return df.sort_values('qtd_repetidos')
     
     def get_summary_statistics(self) -> Dict:
         """Retorna um resumo de todas as estatísticas"""
@@ -237,8 +309,30 @@ class LotofacilAnalyzer:
             'maior_atraso_atual': delay_df.iloc[0]['numero'] if not delay_df.empty else None,
             'numeros_quentes': hot_cold['hot'][:5],
             'numeros_frios': hot_cold['cold'][:5],
-            'distribuicao_par_impar_comum': None
+            'numeros_frios': hot_cold['cold'][:5],
+            'distribuicao_par_impar_comum': None,
+            'media_soma': None,
+            'media_primos': None,
+            'media_repetidos': None
         }
+        
+        # Adicionar novas estatísticas ao resumo
+        sum_stats = self.get_sum_analysis()
+        if sum_stats:
+            summary['media_soma'] = f"{sum_stats['media']:.1f}"
+            
+        primes_df = self.get_primes_analysis()
+        if not primes_df.empty:
+            most_common_primes = primes_df.iloc[0]['qtd_primos'] # Já está sort by sorted? Não, most_common é por frequencia antes de dataframe
+            # Correção: O get_primes_analysis retorna ordenado por qtd_primos no return final.
+            # Precisamos do mais frequente.
+            most_common_primes = primes_df.sort_values('frequencia', ascending=False).iloc[0]['qtd_primos']
+            summary['media_primos'] = int(most_common_primes)
+            
+        repeats_df = self.get_repeating_numbers_analysis()
+        if not repeats_df.empty:
+            most_common_repeats = repeats_df.sort_values('frequencia', ascending=False).iloc[0]['qtd_repetidos']
+            summary['media_repetidos'] = int(most_common_repeats)
         
         if not odd_even.empty:
             most_common = odd_even.iloc[0]

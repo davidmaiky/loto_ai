@@ -92,18 +92,28 @@ class DataLoader:
         # Identificar colunas de números
         number_cols = [col for col in self.df.columns 
                       if 'num' in str(col).lower() or 
+                      'bola' in str(col).lower() or
                       (isinstance(col, int) and 1 <= col <= 25)]
         
         if len(number_cols) < self.numbers_per_game:
             return False, f"Formato inválido. Esperado {self.numbers_per_game} colunas de números, encontrado {len(number_cols)}"
         
-        # Validar valores
+        # Limpar linhas onde qualquer uma das colunas numéricas essenciais seja nula ou não-numérica
         for col in number_cols[:self.numbers_per_game]:
-            values = pd.to_numeric(self.df[col], errors='coerce')
-            if values.isnull().any():
-                return False, f"Valores inválidos encontrados na coluna {col}"
+            self.df[col] = pd.to_numeric(self.df[col], errors='coerce')
+        
+        # Remover linhas que ficaram com NaN nas colunas de números (ex: rodapés, cabeçalhos sujos)
+        self.df.dropna(subset=number_cols[:self.numbers_per_game], inplace=True)
+        
+        if self.df.empty:
+            return False, "Nenhuma linha de dados válida encontrada após limpeza"
             
-            if not all(v in self.valid_numbers for v in values if not pd.isna(v)):
+        # Validar valores com vetorização
+        valid_set = np.array(list(self.valid_numbers))
+        for col in number_cols[:self.numbers_per_game]:
+            values = self.df[col]
+            # Usar Pandas vectorized operations (isin) em vez de iterar linha por linha
+            if not values.isin(valid_set).all():
                 return False, f"Números fora do intervalo válido (1-25) na coluna {col}"
         
         return True, "Dados válidos"
@@ -114,7 +124,7 @@ class DataLoader:
         number_cols = []
         for col in self.df.columns:
             col_str = str(col).lower()
-            if 'num' in col_str or (isinstance(col, int) and 1 <= col <= 25):
+            if 'num' in col_str or 'bola' in col_str or (isinstance(col, int) and 1 <= col <= 25):
                 number_cols.append(col)
         
         # Pegar apenas as primeiras 15 colunas de números
@@ -128,6 +138,17 @@ class DataLoader:
             lambda x: sorted([int(n) for n in x])
         )
         
+        # Renomear colunas comuns para padronizar se existirem
+        col_map = {}
+        for col in self.df.columns:
+            if str(col).lower() == 'concurso':
+                col_map[col] = 'concurso'
+            elif str(col).lower() in ['data', 'data sorteio', 'datasorteio']:
+                col_map[col] = 'data'
+        
+        if col_map:
+            self.df.rename(columns=col_map, inplace=True)
+
         # Adicionar coluna de concurso se não existir
         if 'concurso' not in self.df.columns:
             self.df['concurso'] = range(1, len(self.df) + 1)
